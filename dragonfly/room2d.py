@@ -2350,6 +2350,10 @@ class Room2D(_BaseGeometry):
         line segments, particularly when there are two ore more segments that
         are within the distance.
 
+        A vertex that is within the distance of two segments that are not
+        parallel to one another (like at a corner between two walls) is moved
+        to the intersection of the two segments' lines.
+
         Args:
             line_segments: A list of ladybug_geometry LineSegment2D to which this
                 Room2D's vertices will be pulled.
@@ -2396,32 +2400,14 @@ class Room2D(_BaseGeometry):
         # loop through the Room2D vertices and align them to the segments
         new_boundary = []
         for pt in edit_boundary:
-            dists, c_pts = [], []
-            for line_ray_3d in lines_3d:
-                close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                c_pts.append(close_pt)
-                dists.append(pt.distance_to_point(close_pt))
-            sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-            if sort_pt[0][0] <= distance:
-                new_boundary.append(sort_pt[0][1])
-            else:
-                new_boundary.append(pt)
+            new_boundary.append(self._pull_point_to_lines(pt, lines_3d, distance))
         edit_boundary = new_boundary
         if edit_holes is not None:
             new_holes = []
             for hole in edit_holes:
                 new_hole = []
                 for pt in hole:
-                    dists, c_pts = [], []
-                    for line_ray_3d in lines_3d:
-                        close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                        c_pts.append(close_pt)
-                        dists.append(pt.distance_to_point(close_pt))
-                    sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-                    if sort_pt[0][0] <= distance:
-                        new_hole.append(sort_pt[0][1])
-                    else:
-                        new_hole.append(pt)
+                    new_hole.append(self._pull_point_to_lines(pt, lines_3d, distance))
                 new_holes.append(new_hole)
             edit_holes = new_holes
 
@@ -2678,16 +2664,7 @@ class Room2D(_BaseGeometry):
             if pt_count not in inside_i:
                 new_boundary.append(pt)
                 continue
-            dists, c_pts = [], []
-            for line_ray_3d in lines_3d:
-                close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                c_pts.append(close_pt)
-                dists.append(pt.distance_to_point(close_pt))
-            sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-            if sort_pt[0][0] <= distance:
-                new_boundary.append(sort_pt[0][1])
-            else:
-                new_boundary.append(pt)
+            new_boundary.append(self._pull_point_to_lines(pt, lines_3d, distance))
         edit_boundary = new_boundary
         if edit_holes is not None:
             new_holes = []
@@ -2698,22 +2675,57 @@ class Room2D(_BaseGeometry):
                     if pt_count not in inside_i:
                         new_hole.append(pt)
                         continue
-                    dists, c_pts = [], []
-                    for line_ray_3d in lines_3d:
-                        close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                        c_pts.append(close_pt)
-                        dists.append(pt.distance_to_point(close_pt))
-                    sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-                    if sort_pt[0][0] <= distance:
-                        new_hole.append(sort_pt[0][1])
-                    else:
-                        new_hole.append(pt)
+                    new_hole.append(self._pull_point_to_lines(pt, lines_3d, distance))
                 new_holes.append(new_hole)
             edit_holes = new_holes
 
         # rebuild the new floor geometry and assign it to the Room2D
         f_geo = self._floor_geometry
         self._floor_geometry = Face3D(edit_boundary, f_geo.plane, edit_holes)
+
+    @staticmethod
+    def _pull_point_to_lines(pt, lines_3d, distance):
+        """Get the point to which a Room2D vertex is pulled by the pull_to methods.
+
+        The vertex goes to the closest point on the nearest line segment within the
+        distance. When it is also within the distance of another segment that is not
+        parallel to the nearest one, the vertex is at a corner between the two and
+        it goes to the intersection of their (extended) lines instead. Otherwise,
+        each vertex of a corner would be pulled to only one of the two segments and
+        the room edges meeting there would end up skewed.
+
+        Args:
+            pt: A Point3D for the vertex to be pulled.
+            lines_3d: A list of LineSegment3D to which the vertex will be pulled.
+            distance: The maximum distance between the vertex and the segments
+                for the vertex to be pulled.
+
+        Returns:
+            A Point3D for the pulled vertex, which is the input pt if no
+            segment is within the distance.
+        """
+        close = []
+        for line in lines_3d:
+            close_pt = closest_point3d_on_line3d(pt, line)
+            dist = pt.distance_to_point(close_pt)
+            if dist <= distance:
+                close.append((dist, close_pt, line))
+        if len(close) == 0:
+            return pt
+        close.sort(key=lambda c: c[0])
+        near_pt, v1, p1 = close[0][1], close[0][2].v, close[0][2].p
+        min_sin = math.sin(math.radians(1))
+        for _, _, line in close[1:]:
+            v2, p2 = line.v, line.p
+            cross = v1.x * v2.y - v1.y * v2.x
+            if abs(cross) <= min_sin * v1.magnitude * v2.magnitude:
+                continue  # parallel to the nearest segment; not a corner
+            t = ((p2.x - p1.x) * v2.y - (p2.y - p1.y) * v2.x) / cross
+            int_pt = Point3D(p1.x + t * v1.x, p1.y + t * v1.y, near_pt.z)
+            if int_pt.distance_to_point(pt) <= distance * 2:
+                return int_pt
+            break
+        return near_pt
 
     def _pull_to_poly_segments(self, line_segments, distance, snap_vertices=True,
                                constrain_edges=False, tolerance=0.01):
@@ -2754,32 +2766,14 @@ class Room2D(_BaseGeometry):
         # loop through the Room2D vertices and align them to the segments
         new_boundary = []
         for pt in edit_boundary:
-            dists, c_pts = [], []
-            for line_ray_3d in line_segments:
-                close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                c_pts.append(close_pt)
-                dists.append(pt.distance_to_point(close_pt))
-            sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-            if sort_pt[0][0] <= distance:
-                new_boundary.append(sort_pt[0][1])
-            else:
-                new_boundary.append(pt)
+            new_boundary.append(self._pull_point_to_lines(pt, line_segments, distance))
         edit_boundary = new_boundary
         if edit_holes is not None:
             new_holes = []
             for hole in edit_holes:
                 new_hole = []
                 for pt in hole:
-                    dists, c_pts = [], []
-                    for line_ray_3d in line_segments:
-                        close_pt = closest_point3d_on_line3d(pt, line_ray_3d)
-                        c_pts.append(close_pt)
-                        dists.append(pt.distance_to_point(close_pt))
-                    sort_pt = sorted(zip(dists, c_pts), key=lambda pair: pair[0])
-                    if sort_pt[0][0] <= distance:
-                        new_hole.append(sort_pt[0][1])
-                    else:
-                        new_hole.append(pt)
+                    new_hole.append(self._pull_point_to_lines(pt, line_segments, distance))
                 new_holes.append(new_hole)
             edit_holes = new_holes
 

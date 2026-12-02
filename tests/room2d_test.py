@@ -904,6 +904,32 @@ def test_pull_to_room_2d():
     assert new_room.floor_geometry[2].y == pytest.approx(10.0, abs=1e-3)
 
 
+def test_pull_to_segments_corners():
+    """Test that pull_to_segments moves corner vertices to the wall intersections."""
+    pts = (Point3D(0, 0, 3), Point3D(4, 0, 3), Point3D(4, 3, 3), Point3D(0, 3, 3))
+    room = Room2D('Rect', Face3D(pts), 3)
+    # wall center lines 0.25 outside of every edge of the room
+    walls = [
+        LineSegment2D.from_end_points(Point2D(-1, -0.25), Point2D(5, -0.25)),
+        LineSegment2D.from_end_points(Point2D(4.25, -1), Point2D(4.25, 4)),
+        LineSegment2D.from_end_points(Point2D(5, 3.25), Point2D(-1, 3.25)),
+        LineSegment2D.from_end_points(Point2D(-0.25, 4), Point2D(-0.25, -1)),
+    ]
+    expected = [(-0.25, -0.25), (4.25, -0.25), (4.25, 3.25), (-0.25, 3.25)]
+    for snap_vertices in (True, False):
+        for constrain_edges in (False, True):
+            new_room = room.duplicate()
+            new_room.pull_to_segments(
+                walls, 0.5, snap_vertices, constrain_edges, 0.01)
+            verts = sorted(new_room.floor_geometry.vertices,
+                           key=lambda pt: (round(pt.y), round(pt.x)))
+            assert len(verts) == 4
+            for pt, (x, y) in zip(verts, sorted(expected, key=lambda c: (round(c[1]), round(c[0])))):
+                assert pt.x == pytest.approx(x, abs=1e-3)
+                assert pt.y == pytest.approx(y, abs=1e-3)
+            assert new_room.floor_area == pytest.approx(4.5 * 3.5, abs=1e-3)
+
+
 def test_pull_to_segments_in_region():
     """Test the pull_to_segments_in_region method."""
     pts_1 = (Point3D(0, 0, 3), Point3D(10, 0, 3), Point3D(10, 10, 3), Point3D(0, 10, 3))
