@@ -1775,8 +1775,9 @@ class Building(_BaseGeometry):
         # assign the is_ground_contact and is_top_exposed properties
         self._unique_stories[0].set_ground_contact()
 
-    def make_basement_stories(self, basement_count=1, remove_windows=False,
-                              tolerance=0.01):
+    def make_basement_stories(
+        self, basement_count=1, remove_windows=False, tolerance=0.01
+    ):
         """Make the lowest unique Story(s) of this Building into basements.
 
         This involves setting the outdoor walls of the basement stories to all
@@ -1818,6 +1819,38 @@ class Building(_BaseGeometry):
             for i, story in enumerate(self._unique_stories[1:max_gnd_count]):
                 story_below = self._unique_stories[i]
                 story.set_ground_contact_by_story_below(story_below, tolerance)
+
+    def set_room_2d_heights_by_rooms_above(
+        self, room_ids=None, assign_plenums=False, tolerance=0.01
+    ):
+        """Automatically set Room2D floor_to_ceiling_height using Room2Ds of the stories above.
+
+        If Room2Ds overlap with any of the Room2Ds in the story above, the overlapping
+        Room2D with the highest floor elevation will be used to set the ceiling
+        elevation of the Room2D. Otherwise, if no overlap is found, the other
+        stories above will be searched for overlaps. If the Room2D ends up not
+        overlapping with any stories above, the ceiling height of the Room2D is
+        left as-is. However, once there is overlap with any Room2Ds of a given
+        story, that becomes the story that bounds the Room2D and the ceiling
+        elevation is set to be that of the highest overlapping Room2D in just
+        that story (all further stories above are ignored).
+
+        Args:
+            room_ids: An optional list of identifiers of Room2Ds within this
+                Building, which will be evaluated to have their floor_to_ceiling_height
+                changed based on the overlapping rooms above.
+            assign_plenums: A boolean to note whether the difference between the
+                Room2D's current floor_to_ceiling_height and the new one assigned
+                by the floors of the Room2Ds above should be used to set the
+                ceiling_plenum_depth of the Room2D. This is useful when the
+                existing Room2Ds represent the height of a drop ceiling. Note that
+                ceiling_plenum_depth will be zero when the current Room2D has a higher
+                ceiling elevation than the new one set by the stories above.
+            tolerance: The maximum difference between point values for them to be
+                considered distinct from one another. (Default: 0.01; suitable
+                for objects in Meters).
+        """
+        pass
 
     def split_room_2d_vertically(self, room_id, tolerance=0.01):
         """Split a Room2D in this Building vertically if it crosses multiple stories.
@@ -1917,8 +1950,9 @@ class Building(_BaseGeometry):
         return new_rooms
 
     def separate_room_2d_plenums(
-            self, room_ids, target_floor_to_ceiling, floor_plenum=False,
-            tolerance=0.01):
+        self, room_ids, target_floor_to_ceiling, floor_plenum=False,
+        tolerance=0.01
+    ):
         """Separate a part of Room2D into ceiling (or floor) plenums.
 
         This method assumes that the Room2Ds' floor-to-ceiling-height is actually
