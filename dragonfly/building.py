@@ -1850,7 +1850,27 @@ class Building(_BaseGeometry):
                 considered distinct from one another. (Default: 0.01; suitable
                 for objects in Meters).
         """
-        pass
+        room_ids = set(room_ids) if room_ids is not None else None
+        adjusted_rooms = []
+        for i, story in enumerate(self._unique_stories):
+            for rm in story.room_2ds:
+                if room_ids is None or rm.identifier in room_ids:
+                    stories_above = self._unique_stories[i + 1:]
+                    for a_story in stories_above:
+                        rel_floor_elevs = []
+                        for a_rm in a_story.room_2ds:
+                            if rm.overlap_area(a_rm) > tolerance:
+                                rel_floor_elevs.append(a_rm.floor_elevation)
+                        if len(rel_floor_elevs) != 0:
+                            new_elev = max(rel_floor_elevs)
+                            diff = new_elev - rm.ceiling_elevation
+                            if abs(diff) > tolerance:
+                                rm.ceiling_elevation = new_elev
+                                if assign_plenums and diff > tolerance:
+                                    rm.ceiling_plenum_depth = diff
+                                adjusted_rooms.append(rm)
+                                break
+        return adjusted_rooms
 
     def split_room_2d_vertically(self, room_id, tolerance=0.01):
         """Split a Room2D in this Building vertically if it crosses multiple stories.
