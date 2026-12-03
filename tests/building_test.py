@@ -335,6 +335,33 @@ def test_make_basement_stories():
             assert isinstance(bc, (Ground, Surface))
 
 
+def test_set_room_2d_heights_by_rooms_above():
+    """Test the Building make_basement_stories method."""
+    pts_1 = (Point3D(0, 0, 0), Point3D(0, 10, 0), Point3D(10, 10, 0), Point3D(10, 0, 0))
+    pts_2 = (Point3D(10, 0, 0), Point3D(10, 10, 0), Point3D(20, 10, 0), Point3D(20, 0, 0))
+    pts_3 = (Point3D(0, 0, 3.5), Point3D(0, 5, 3.5), Point3D(10, 5, 3.5), Point3D(10, 0, 3.5))
+    pts_4 = (Point3D(0, 5, 3.25), Point3D(0, 10, 3.25), Point3D(10, 10, 3.25), Point3D(10, 5, 3.25))
+    room2d_1 = Room2D('Office1', Face3D(pts_1), 3)
+    room2d_2 = Room2D('Office2', Face3D(pts_2), 3)
+    room2d_3 = Room2D('Office3', Face3D(pts_3), 3)
+    room2d_4 = Room2D('Office4', Face3D(pts_4), 3)
+    story1 = Story('Office_Floor1', [room2d_1, room2d_2,])
+    story2 = Story('Office_Floor2', [room2d_3, room2d_4])
+    story1.solve_room_2d_adjacency(0.01)
+    story1.set_outdoor_window_parameters(SimpleWindowRatio(0.4))
+    story2.solve_room_2d_adjacency(0.01)
+    story2.set_outdoor_window_parameters(SimpleWindowRatio(0.4))
+    building = Building('Office_Building_1234', [story1, story2])
+
+    assert story1.room_2ds[0].floor_to_ceiling_height == 3
+    assert story1.room_2ds[1].floor_to_ceiling_height == 3
+    building.set_room_2d_heights_by_rooms_above(assign_plenums=True)
+    assert story1.room_2ds[0].floor_to_ceiling_height == 3.5
+    assert story1.room_2ds[1].floor_to_ceiling_height == 3
+    assert story1.room_2ds[0].ceiling_plenum_depth == 0.5
+    assert story1.room_2ds[1].ceiling_plenum_depth == 0
+
+
 def test_building_separate_room_2d_plenums():
     """Test the Building separate_room_2d_plenums method."""
     pts_1 = (Point3D(0, 0, 0), Point3D(0, 10, 0), Point3D(10, 10, 0), Point3D(10, 0, 0))
