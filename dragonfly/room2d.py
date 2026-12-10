@@ -5919,6 +5919,55 @@ class Room2D(_BaseGeometry):
         return Plane(o=min_pt, x=median_x_axis)
 
     @staticmethod
+    def generate_centerline_segments(
+        room_2ds, max_gap_distance,
+        max_overhang_extension=None, merge_colinear=True, include_same_polygon=True,
+        tolerance=0.01, angle_tolerance=1.0
+    ):
+        """Get LineSegment2Ds down the centerlines of gaps between Room2Ds.
+
+        This method identifies gaps between parallel facing edges of input Room2Ds,
+        merges colinear segments, extends them to meet at corners and T-junctions,
+        snaps almost-colinear wall chains to their dominant axis, and bridges notches.
+
+        Args:
+            room_2ds: A list of Room2D objects for which centerline segments
+                will be generated.
+            max_gap_distance: A number for the maximum gap distance between
+                parallel facing edges for which a centerline will be generated.
+                For typical building geometry, an max_gap_distance of 0.45 meters
+                or 1.5 feet is typically suitable for producing desired centerlines.
+            max_overhang_extension: Optional maximum distance to extend free
+                endpoints to match a protruding parallel wall. If None, no
+                limit is applied. (Default: None).
+            merge_colinear: Boolean to note whether strictly colinear centerline
+                segments should be merged across small gaps. (Default: True).
+            include_same_polygon: Boolean to note whether gaps between facing
+                edges of the same polygon should be included. Isolated dead-end
+                notches are still filtered out. (Default: True).
+            tolerance: The minimum distance between points at which they are
+                considered equivalent. (Default: 0.01, suitable for objects in meters).
+            angle_tolerance: The max angle difference in degrees at which two
+                segments are considered parallel. (Default: 1 degree).
+
+            Returns:
+                A list of LineSegment2D objects representing the generated centerlines.
+        """
+        # process the inputs
+        ang_tol = math.radians(angle_tolerance)
+        polygons = []
+        for room in room_2ds:
+            polygons.append(room.floor_geometry.boundary_polygon2d)
+        # return the common axes and values
+        return Polygon2D.centerline_segments(
+            polygons, max_gap_distance,
+            max_overhang_extension=max_overhang_extension,
+            merge_colinear=merge_colinear,
+            include_same_polygon=include_same_polygon,
+            tolerance=tolerance, angle_tolerance=ang_tol
+        )
+
+    @staticmethod
     def generate_alignment_axes(room_2ds, distance, direction=Vector2D(0, 1),
                                 angle_tolerance=1.0, filter_tolerance=0):
         """Get suggested LineSegment2Ds for the Room2D.align method.
