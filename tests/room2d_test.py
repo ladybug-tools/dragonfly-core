@@ -1280,6 +1280,40 @@ def test_group_by_air_boundary_adjacency():
     assert len(grouped_rooms[1]) == 1
 
 
+def test_centerline_segments():
+    """Test the centerline_segments method on four rooms with offset T-junctions.
+
+    The four rectangular rooms form a continuous horizontal gap with two offset
+    vertical gaps meeting it from opposite sides, verifying that colinear segments
+    merge across T-junctions and perpendicular centerlines extend to meet them.
+    """
+    geo_1 = Face3D.from_array([((3.0, 0.0, 0.0), (3.0, 3.0, 0.0), (0.0, 3.0, 0.0), (0.0, 0.0, 0.0))])
+    geo_2 = Face3D.from_array([((9.3, 0.0, 0.0), (9.3, 3.0, 0.0), (3.3, 3.0, 0.0), (3.3, 0.0, 0.0))])
+    geo_3 = Face3D.from_array([((5.0, 3.3, 0.0), (5.0, 6.3, 0.0), (0.0, 6.3, 0.0), (0.0, 3.3, 0.0))])
+    geo_4 = Face3D.from_array([((9.3, 3.3, 0.0), (9.3, 6.3, 0.0), (5.3, 6.3, 0.0), (5.3, 3.3, 0.0))])
+    room2d_1 = Room2D('Room1', geo_1, 3)
+    room2d_2 = Room2D('Room2', geo_2, 3)
+    room2d_3 = Room2D('Room3', geo_3, 3)
+    room2d_4 = Room2D('Room4', geo_4, 3)
+    rooms = [room2d_1, room2d_2, room2d_3, room2d_4]
+
+    centerlines = Room2D.generate_centerline_segments(
+        rooms, 0.5, tolerance=0.01, angle_tolerance=1.0
+    )
+
+    assert len(centerlines) == 3
+    for seg in centerlines:
+        assert isinstance(seg, LineSegment2D)
+
+    expected = [
+        LineSegment2D(Point2D(3.15, 0.0), Vector2D(0.0, 3.15)),
+        LineSegment2D(Point2D(9.3, 3.15), Vector2D(-9.3, 0.0)),
+        LineSegment2D(Point2D(5.15, 3.15), Vector2D(0.0, 3.15)),
+    ]
+    for exp_seg in expected:
+        assert any(seg.is_equivalent(exp_seg, 0.01) for seg in centerlines)
+
+
 def test_to_honeybee():
     """Test the to_honeybee method."""
     pts = (Point3D(0, 0, 3), Point3D(5, 0, 3), Point3D(5, 10, 3), Point3D(0, 10, 3))
