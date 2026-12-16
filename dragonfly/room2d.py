@@ -4895,7 +4895,9 @@ class Room2D(_BaseGeometry):
         return adj_info
 
     @staticmethod
-    def intersect_adjacency(room_2ds, tolerance=0.01, preserve_wall_props=True):
+    def intersect_adjacency(
+        room_2ds, tolerance=0.01, preserve_wall_props=True, non_ortho_only=False
+    ):
         """Intersect the line segments of an array of Room2Ds to ensure matching walls.
 
         Also note that this method does not actually set the walls that are next to one
@@ -4915,6 +4917,12 @@ class Room2D(_BaseGeometry):
                 erased, and this method will execute quickly. If True, an attempt
                 will be made to split window parameters new across colinear segments.
                 Existing boundary conditions will also be kept. (Default: True).
+            non_ortho_only: Boolean to note whether new vertices should only be
+                inserted into segments that are neither vertical nor horizontal
+                (aka. non-orthogonal). This is useful for the case that intersection
+                is being performed to ensure matching coordinate values after
+                rounding all coordinates to a certain number of decimal
+                places. (Default: False).
 
         Returns:
             An array of Room2Ds that have been intersected with one another.
@@ -4941,7 +4949,7 @@ class Room2D(_BaseGeometry):
                     polygon_2ds.append(hole)
 
         # intersect the Room2D polygons within the 2D space
-        int_poly = Polygon2D.intersect_polygon_segments(polygon_2ds, tol)
+        int_poly = Polygon2D.intersect_polygon_segments(polygon_2ds, tol, non_ortho_only)
 
         # convert the resulting coordinates back to 3D space
         face_pts = []
