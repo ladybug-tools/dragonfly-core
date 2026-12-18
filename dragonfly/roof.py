@@ -891,6 +891,71 @@ class RoofSpecification(object):
                 new_geo.append(face)
         self.geometry = new_geo
 
+    def snap_to_points(self, points, tolerance):
+        """Snap this roof's vertices to to a list of 3D points that lie within tolerance
+
+        Note that any vertices of the roof's Face3Ds that lie within the tolerance
+        of the input points will be moved. The planarity of each Face3D will
+        be preserved by only moving the Face3D coordinate in plan but this means
+        that, if a large input for tolerance is used, it can create new
+        discontinuities between Face3Ds as they are moved. It is therefore
+        recommended that the input tolerance always be less than or equal
+        to the model tolerance to which the roofs belong.
+
+        Args:
+            points: A list of ladybug_geometry Point3Ds to which the roof's
+                vertices will be snapped if they are near.
+            tolerance: The maximum distance between a Face3D vertex and the input
+                point where the vertex will be moved to lie on the polyline.
+                Vertices beyond this tolerance will be left as they are.
+        """
+        if len(points) == 0:
+            return
+        proj_dir = Vector3D(0, 0, 1)  # direction to project onto Roof planes
+
+        def _snap_vertices(vertices, plane):
+            """Snap vertices of a Face3D to the input points (preseriving the plane)."""
+            new_verts = []
+            changed = False
+            for pt in vertices:
+                # evaluate points that can move the Face3D by checking proximity in 3D space
+                closest_dist, closest_pt = min(
+                    ((pt.distance_to_point(in_pt), in_pt) for in_pt in points),
+                    key=lambda pair: pair[0]
+                )
+                if closest_dist <= tolerance:
+                    # project the snap point into the plane of the Face3D
+                    new_pt = plane.project_point(
+                        Point3D(closest_pt.x, closest_pt.y), proj_dir)
+                    new_verts.append(new_pt)
+                    changed = True
+                else:
+                    new_verts.append(pt)
+            return new_verts, changed
+
+        new_geo = []
+        for face in self.geometry:
+            # snap the boundary to the points
+            new_boundary, boundary_changed = _snap_vertices(face.boundary, face.plane)
+            # snap the holes to the points
+            holes = None
+            holes_changed = False
+            if face.has_holes:
+                holes = []
+                for hole in face.holes:
+                    new_hole, hole_changed = _snap_vertices(hole, face.plane)
+                    if hole_changed:
+                        holes_changed = True
+                        holes.append(new_hole)
+                    else:
+                        holes.append(hole)
+            # collect the snapped geometries
+            if boundary_changed or holes_changed:
+                new_geo.append(Face3D(new_boundary, plane=face.plane, holes=holes))
+            else:
+                new_geo.append(face)
+        self.geometry = new_geo
+
     def snap_to_grid(self, grid_increment, selected_indices=None, base_plane=None,
                      tolerance=0.01):
         """Snap naked roof vertices to the nearest grid node defined by an increment.

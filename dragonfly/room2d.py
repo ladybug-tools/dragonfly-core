@@ -2159,7 +2159,7 @@ class Room2D(_BaseGeometry):
             points: A list of ladybug_geometry Point2Ds to which the Room2D
                 vertices will be snapped if they are near.
             distance: The maximum distance between a Room2D vertex and the input
-                point where the vertex will be moved to lie on the polyline.
+                point where the vertex will be moved to be at the input point.
                 Vertices beyond this distance will be left as they are.
         """
         # create a 3D version of the points
