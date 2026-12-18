@@ -452,3 +452,42 @@ def test_endless_loop_resolved_geometry():
         data = json.load(json_file)
     roof = RoofSpecification.from_dict(data)
     assert len(roof.resolved_geometry(0.003)) >= 3
+
+
+def test_roof_snap_to_points():
+    """Test the snap_to_points method."""
+    # sloped roof face: z = y (slope 45 deg in Y)
+    pts_1 = (Point3D(0, 0, 0), Point3D(10, 0, 0), Point3D(10, 5, 5), Point3D(0, 5, 5))
+    face_1 = Face3D(pts_1)
+    roof = RoofSpecification([face_1])
+
+    # empty points list should do nothing
+    roof.snap_to_points([], 0.1)
+    assert roof.geometry[0].vertices == pts_1
+
+    # snap points:
+    # - (0.05, 0.05, 0) is within 0.1 in 3D of (0, 0, 0) -> should snap XY and project z=0.05
+    # - (10.05, 5.05, 10) is close in XY to (10, 5, 5) but > 0.1 in 3D -> should NOT snap
+    # - (0, 5.05, 5.05) is within 0.1 in 3D of (0, 5, 5) -> should snap XY and project z=5.05
+    snap_pts = [
+        Point3D(0.05, 0.05, 0),
+        Point3D(10.05, 5.05, 10),
+        Point3D(0, 5.05, 5.05),
+    ]
+    roof.snap_to_points(snap_pts, 0.1)
+    snapped_face = roof.geometry[0]
+    assert snapped_face.plane == face_1.plane
+    assert snapped_face.vertices[0].is_equivalent(Point3D(0.05, 0.05, 0.05), 1e-6)
+    assert snapped_face.vertices[1].is_equivalent(Point3D(10, 0, 0), 1e-6)
+    assert snapped_face.vertices[2].is_equivalent(Point3D(10, 5, 5), 1e-6)
+    assert snapped_face.vertices[3].is_equivalent(Point3D(0, 5.05, 5.05), 1e-6)
+
+    # test roof face with a hole
+    outer = (Point3D(0, 0, 0), Point3D(10, 0, 0), Point3D(10, 10, 0), Point3D(0, 10, 0))
+    hole = (Point3D(2, 2, 0), Point3D(4, 2, 0), Point3D(4, 4, 0), Point3D(2, 4, 0))
+    face_with_hole = Face3D(outer, holes=[hole])
+    hole_roof = RoofSpecification([face_with_hole])
+    hole_roof.snap_to_points([Point3D(2.05, 2.05, 0)], 0.1)
+    assert hole_roof.geometry[0].has_holes
+    assert hole_roof.geometry[0].holes[0][0].is_equivalent(Point3D(2.05, 2.05, 0), 1e-6)
+    assert hole_roof.geometry[0].holes[0][1].is_equivalent(Point3D(4, 2, 0), 1e-6)
